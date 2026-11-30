@@ -1,0 +1,32 @@
+# Réassemble les installateurs (découpés en morceaux < 100 Mo dans parts/) et les publie sur la page de téléchargement.
+name: publish
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble
+        run: |
+          mkdir -p out
+          for first in parts/*.part-aa; do
+            [ -f "$first" ] || continue
+            name=$(basename "${first%.part-aa}")
+            cat parts/"$name".part-* > out/"$name"
+            ls -la out/"$name"
+          done
+          cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -n "$(ls out 2>/dev/null)" ] || { echo "rien à publier"; exit 0; }
+          gh release delete latest --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          sleep 5
+          gh release create latest out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Pack de plugins" \
+            --notes "Windows : lancer BOBAL-Plugins-Windows-Setup.exe. Mac : ouvrir BOBAL-Plugins-macOS.pkg (clic droit > Ouvrir la première fois). Puis rescanner les plugins dans le DAW."
